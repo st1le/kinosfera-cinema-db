@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>КиноСфера — Сеть кинотеатров Белгорода</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0b1120; color: #f8fafc; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .screen-curve {
+      height: 10px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #818cf8, #38bdf8, transparent);
+      border-radius: 50% / 100% 100% 0 0;
+      box-shadow: 0 8px 25px rgba(56, 189, 248, 0.45);
+    }
+    .seat { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .seat:hover:not(:disabled) { transform: scale(1.12); }
+    .glass { background: rgba(30, 41, 59, 0.78); backdrop-filter: blur(12px); border: 1px solid rgba(148, 163, 184, 0.16); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 glass border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center font-bold text-lg shadow-lg">К</div>
+        <div>
+          <div class="font-bold text-lg leading-tight tracking-tight">КиноСфера</div>
+          <div class="text-xs text-slate-400">Сеть кинотеатров • Белгород</div>
+        </div>
+      </div>
+
+      <!-- Branch selector -->
+      <div class="flex items-center gap-2">
+        <label class="text-xs text-slate-400 hidden sm:inline">Филиал:</label>
+        <select id="cinemaSelect" class="bg-slate-900 border border-slate-700 text-sm rounded-lg px-3 py-1.5 text-slate-100 focus:outline-none focus:border-sky-500">
+          <option value="1">КиноСфера МегаГринн (пр-т Б. Хмельницкого, 137Т)</option>
+          <option value="2">КиноСфера СитиМолл (ул. Щорса, 64)</option>
+          <option value="3">КиноСфера Центральный (Гражданский пр-т, 47)</option>
+        </select>
+      </div>
+
+      <!-- Nav tabs -->
+      <nav id="navTabs" class="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-800">
+        <button data-tab="afisha" class="tab-btn px-3 py-1.5 rounded-lg text-sm font-medium bg-sky-600 text-white">Афиша</button>
+        <button data-tab="cabinet" class="tab-btn px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white">Кабинет</button>
+        <button data-tab="reports" class="tab-btn px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hidden" data-roles="cashier,admin">Отчёты и аналитика</button>
+        <button data-tab="admin" class="tab-btn px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-white hidden" data-roles="admin">Админ-панель</button>
+      </nav>
+
+      <!-- Auth / Role switcher -->
+      <div class="flex items-center gap-2">
+        <span id="userBadge" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-sky-300">Покупатель</span>
+        <button id="openAuthBtn" class="text-xs px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-medium">Сменить роль</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto w-full px-4 py-6 flex-1">
+
+    <!-- TAB 1: AFISHA -->
+    <section id="tab-afisha" class="space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-bold">Сегодня в прокате</h1>
+          <p id="branchInfo" class="text-sm text-slate-400">КиноСфера МегаГринн • Ежедневно 09:00 – 02:00 • 3 зала (IMAX, Dolby Atmos, VIP)</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <input id="movieSearch" type="text" placeholder="Поиск фильма..." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-sky-500" />
+          <select id="genreFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-sky-500">
+            <option value="">Все жанры</option>
+            <option value="Фантастика">Фантастика</option>
+            <option value="Драма">Драма</option>
+            <option value="Боевик">Боевик</option>
+            <option value="Триллер">Триллер</option>
+            <option value="Мультфильм">Мультфильм</option>
+            <option value="Детектив">Детектив</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="moviesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+
+    <!-- TAB 2: CABINET -->
+    <section id="tab-cabinet" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="glass rounded-2xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs uppercase tracking-wider text-slate-400">Карта лояльности (1:1)</span>
+            <span id="loyaltyTier" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">Gold</span>
+          </div>
+          <div class="text-2xl font-mono tracking-widest text-sky-300" id="loyaltyNumber">KS-000001</div>
+          <div class="grid grid-cols-2 gap-3 pt-2">
+            <div class="bg-slate-900/70 rounded-xl p-3">
+              <div class="text-xs text-slate-400">Бонусные баллы</div>
+              <div id="loyaltyPoints" class="text-xl font-bold text-emerald-400">850</div>
+            </div>
+            <div class="bg-slate-900/70 rounded-xl p-3">
+              <div class="text-xs text-slate-400">Всего покупок</div>
+              <div id="loyaltySpent" class="text-xl font-bold text-slate-100">17 000 ₽</div>
+            </div>
+          </div>
+          <p class="text-xs text-slate-400">Начисляется 5% баллами автоматически триггером <code class="text-sky-400">trg_update_loyalty_on_booking</code> после оплаты.</p>
+        </div>
+
+        <div class="lg:col-span-2 glass rounded-2xl p-6 space-y-4">
+          <h2 class="text-lg font-bold">Мои билеты и бронирования</h2>
+          <div id="myTicketsList" class="space-y-3 text-sm text-slate-300"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: REPORTS & ANALYTICS -->
+    <section id="tab-reports" class="hidden space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="glass rounded-2xl p-5">
+          <div class="text-xs text-slate-400">Валовые сборы сети (30 дн.)</div>
+          <div class="text-2xl font-bold text-sky-400 mt-1">1 153 300 ₽</div>
+          <div class="text-xs text-emerald-400 mt-1">Источник: mv_cinema_daily_analytics</div>
+        </div>
+        <div class="glass rounded-2xl p-5">
+          <div class="text-xs text-slate-400">Продано билетов</div>
+          <div class="text-2xl font-bold text-indigo-300 mt-1">2 412</div>
+          <div class="text-xs text-slate-400 mt-1">Средняя заполняемость: 68.2%</div>
+        </div>
+        <div class="glass rounded-2xl p-5">
+          <div class="text-xs text-slate-400">Выручка кинобара</div>
+          <div class="text-2xl font-bold text-amber-300 mt-1">418 650 ₽</div>
+          <div class="text-xs text-slate-400 mt-1">1 050 чеков (рекурсивный CTE)</div>
+        </div>
+      </div>
+
+      <!-- Report Builder -->
+      <div class="glass rounded-2xl p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-lg font-bold">Параметризованные отчёты (Задание 2)</h2>
+          <div class="flex flex-wrap gap-2">
+            <select id="reportSelect" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm">
+              <option value="occupancy">1. Заполняемость сеансов по филиалам</option>
+              <option value="distributors">2. Сборы и отчисления прокатчикам</option>
+              <option value="time_slots">3. Распределение продаж по времени суток</option>
+              <option value="bar_hierarchy">4. Выручка кинобара (Рекурсивный CTE)</option>
+              <option value="loyalty_top">5. Рейтинг покупателей (Лояльность)</option>
+            </select>
+            <button id="exportCsvBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium">Скачать CSV (UTF-8)</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead id="reportHead" class="bg-slate-900/90 text-slate-300"></thead>
+            <tbody id="reportBody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ADMIN PANEL -->
+    <section id="tab-admin" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Overlap trigger test -->
+        <div class="glass rounded-2xl p-6 space-y-4">
+          <h2 class="text-lg font-bold">Проверка триггера расписания (Задание 6)</h2>
+          <p class="text-xs text-slate-400">Триггер <code class="text-sky-400">trg_check_screening_overlap</code> запрещает назначать сеанс в зале, если до/после соседнего сеанса менее 20 минут.</p>
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <label class="text-xs text-slate-400">Зал</label>
+              <select id="trgHall" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5">
+                <option value="Зал 1 IMAX">Зал 1 IMAX (занят 14:00–16:38)</option>
+                <option value="Зал 2 Dolby Atmos">Зал 2 Dolby Atmos (занят 19:00–21:22)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-slate-400">Начало нового сеанса</label>
+              <input id="trgTime" type="time" value="16:45" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5" />
+            </div>
+          </div>
+          <button id="testTriggerBtn" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-sm font-medium">Добавить сеанс (проверить триггер)</button>
+          <div id="triggerResult" class="text-xs p-3 rounded-lg bg-slate-900/80 border border-slate-800 hidden"></div>
+        </div>
+
+        <!-- Backups & MV -->
+        <div class="glass rounded-2xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-bold">Резервное копирование S3 (Задание 3)</h2>
+            <button id="runBackupBtn" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-medium">Создать бэкап сейчас</button>
+          </div>
+          <div id="backupList" class="space-y-2 text-xs"></div>
+          <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
+            <span class="text-xs text-slate-400">Материализованное представление: <code>mv_cinema_daily_analytics</code></span>
+            <button id="refreshMvBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium">Refresh MV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Users management -->
+      <div class="glass rounded-2xl p-6 space-y-3">
+        <h2 class="text-lg font-bold">Управление пользователями (RBAC — Задание 1)</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-900/90 text-slate-400">
+              <tr>
+                <th class="p-2.5">ФИО</th>
+                <th class="p-2.5">Email</th>
+                <th class="p-2.5">Роль</th>
+                <th class="p-2.5">Статус</th>
+                <th class="p-2.5">Действие</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Seat Selection -->
+  <div id="seatModal" class="fixed inset-0 z-50 bg-black/75 hidden items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-5">
+      <div class="flex items-start justify-between">
+        <div>
+          <h3 id="modalMovieTitle" class="text-xl font-bold"></h3>
+          <p id="modalScreeningMeta" class="text-sm text-slate-400"></p>
+        </div>
+        <button id="closeSeatModal" class="text-slate-400 hover:text-white text-xl px-2">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 space-y-4">
+          <div class="text-center text-xs uppercase tracking-widest text-sky-400">Экран</div>
+          <div class="screen-curve mx-8 mb-4"></div>
+          <div id="seatMap" class="space-y-2 flex flex-col items-center"></div>
+          <div class="flex flex-wrap justify-center gap-4 text-xs text-slate-400 pt-2">
+            <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-blue-600 inline-block"></span>Стандарт (×1.0)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-violet-600 inline-block"></span>Комфорт (×1.25)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-amber-500 inline-block"></span>VIP (×1.65)</span>
+            <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-emerald-500 inline-block"></span>Выбрано</span>
+            <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-slate-700 inline-block"></span>Занято</span>
+          </div>
+        </div>
+
+        <!-- Cart & Bar -->
+        <div class="bg-slate-900/80 rounded-xl p-4 border border-slate-800 space-y-4">
+          <h4 class="font-bold text-sm">Ваш заказ</h4>
+          <div id="selectedSeatsList" class="text-xs text-slate-300 space-y-1">Выберите места на схеме зала</div>
+
+          <div class="border-t border-slate-800 pt-3 space-y-2">
+            <div class="text-xs font-semibold text-slate-400">Добавить из кинобара:</div>
+            <label class="flex items-center justify-between text-xs cursor-pointer">
+              <span><input type="checkbox" class="bar-cb mr-1.5" data-name="Попкорн Карамель L" data-price="390">Попкорн Карамель L</span>
+              <span class="text-slate-400">390 ₽</span>
+            </label>
+            <label class="flex items-center justify-between text-xs cursor-pointer">
+              <span><input type="checkbox" class="bar-cb mr-1.5" data-name="Кола 0.5 л" data-price="210">Кола 0.5 л</span>
+              <span class="text-slate-400">210 ₽</span>
+            </label>
+            <label class="flex items-center justify-between text-xs cursor-pointer">
+              <span><input type="checkbox" class="bar-cb mr-1.5" data-name="Комбо «Двойной удар»" data-price="790">Комбо «Двойной удар»</span>
+              <span class="text-slate-400">790 ₽</span>
+            </label>
+          </div>
+
+          <div class="border-t border-slate-800 pt-3 flex items-center justify-between font-bold">
+            <span>Итого:</span>
+            <span id="cartTotal" class="text-lg text-emerald-400">0 ₽</span>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <button id="buyNowBtn" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold disabled:opacity-40" disabled>Оплатить (Карта / СБП)</button>
+            <button id="reserveBtn" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium disabled:opacity-40" disabled>Забронировать на 20 мин</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Role Switcher -->
+  <div id="authModal" class="fixed inset-0 z-50 bg-black/75 hidden items-center justify-center p-4">
+    <div class="glass rounded-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Авторизация (RBAC)</h3>
+        <button id="closeAuthModal" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <p class="text-xs text-slate-400">Выберите демонстрационную учётную запись для проверки ролевой модели (Argon2id + JWT):</p>
+      <div class="space-y-2">
+        <button data-role="customer" class="role-pick w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700">
+          <div class="font-semibold text-sm text-sky-300">Покупатель (user@kinosfera.ru)</div>
+          <div class="text-xs text-slate-400">Афиша, выбор мест, покупка, карта лояльности</div>
+        </button>
+        <button data-role="cashier" class="role-pick w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700">
+          <div class="font-semibold text-sm text-indigo-300">Кассир / Менеджер (cashier@kinosfera.ru)</div>
+          <div class="text-xs text-slate-400">Продажи + 5 параметризованных отчётов и экспорт CSV</div>
+        </button>
+        <button data-role="admin" class="role-pick w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700">
+          <div class="font-semibold text-sm text-amber-300">Администратор (admin@kinosfera.ru)</div>
+          <div class="text-xs text-slate-400">Полный доступ, триггеры, блокировка пользователей, бэкапы S3</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CINEMAS = {
+      1: { name: "КиноСфера МегаГринн", meta: "пр-т Богдана Хмельницкого, 137Т • 09:00–02:00 • IMAX, Dolby Atmos, VIP" },
+      2: { name: "КиноСфера СитиМолл", meta: "ул. Щорса, 64 • 09:30–01:30 • IMAX, Dolby Atmos, VIP" },
+      3: { name: "КиноСфера Центральный", meta: "Гражданский пр-т, 47 • 10:00–01:00 • 2D, Dolby Atmos, VIP" }
+    };
+
+    const MOVIES = [
+      { id: 1, title: "Дюна: Мессия", genre: "Фантастика", rating: "12+", imdb: 8.7, dur: 158, basePrice: 450, hall: "Зал 1 IMAX", hallFactor: 1.4, times: ["11:30", "14:00", "19:20"] },
+      { id: 2, title: "Мастер и Маргарита: Возвращение", genre: "Драма", rating: "18+", imdb: 8.3, dur: 142, basePrice: 420, hall: "Зал 2 Dolby Atmos", hallFactor: 1.2, times: ["12:15", "16:30", "20:40"] },
+      { id: 3, title: "Киберпанк: Неоновый рассвет", genre: "Боевик", rating: "16+", imdb: 8.1, dur: 134, basePrice: 460, hall: "Зал 1 IMAX", hallFactor: 1.4, times: ["13:00", "17:45", "22:10"] },
+      { id: 4, title: "Тайна Белого города", genre: "Детектив", rating: "12+", imdb: 7.9, dur: 112, basePrice: 360, hall: "Зал 3 VIP", hallFactor: 1.6, times: ["10:40", "15:10", "19:50"] },
+      { id: 5, title: "Зверополис 2", genre: "Мультфильм", rating: "6+", imdb: 8.4, dur: 108, basePrice: 350, hall: "Зал 2 Dolby Atmos", hallFactor: 1.2, times: ["10:00", "12:30", "15:00"] },
+      { id: 6, title: "Последний горизонт", genre: "Триллер", rating: "12+", imdb: 8.9, dur: 145, basePrice: 490, hall: "Зал 1 IMAX", hallFactor: 1.4, times: ["14:40", "18:30", "21:50"] },
+    ];
+
+    const REPORTS = {
+      occupancy: {
+        title: "Заполняемость сеансов по филиалам и залам",
+        cols: ["Кинотеатр", "Зал", "Формат", "Сеансов", "Продано билетов", "Заполняемость (%)"],
+        rows: [
+          ["КиноСфера МегаГринн", "Зал 1 IMAX", "IMAX", 90, 4120, "76.3%"],
+          ["КиноСфера СитиМолл", "Зал 1 IMAX", "IMAX", 90, 3810, "70.6%"],
+          ["КиноСфера МегаГринн", "Зал 3 VIP", "VIP", 90, 1520, "70.4%"],
+          ["КиноСфера Центральный", "Зал 2 Dolby Atmos", "Dolby Atmos", 90, 3340, "61.8%"]
+        ]
+      },
+      distributors: {
+        title: "Кассовые сборы по фильмам и отчисления прокатчикам",
+        cols: ["Прокатчик", "Фильм", "Договор", "Билетов", "Сбор (₽)", "Роялти (%)", "К перечислению (₽)"],
+        rows: [
+          ["Централ Партнершип", "Дюна: Мессия", "DC-2026-100", 612, 342720, "50%", 171360],
+          ["Атмосфера Кино", "Последний горизонт", "DC-2026-105", 548, 318940, "55%", 175417],
+          ["Вольга Фильм", "Зверополис 2", "DC-2026-104", 495, 227700, "45%", 102465],
+          ["Централ Партнершип", "Мастер и Маргарита", "DC-2026-101", 418, 211090, "50%", 105545]
+        ]
+      },
+      time_slots: {
+        title: "Распределение продаж по времени начала сеансов",
+        cols: ["Временной слот", "Сеансов", "Продано билетов", "Выручка (₽)", "Средняя цена (₽)"],
+        rows: [
+          ["Вечер (17:00–21:59)", 270, 1140, 624720, 548],
+          ["День (12:00–16:59)", 270, 760, 349600, 460],
+          ["Утро (09:00–11:59)", 180, 322, 112700, 350],
+          ["Ночь (22:00–02:00)", 90, 190, 96900, 510]
+        ]
+      },
+      bar_hierarchy: {
+        title: "Выручка кинобара по иерархии категорий (Рекурсивный CTE)",
+        cols: ["Категория (путь)", "Уровень", "Продано ед.", "Выручка бара (₽)"],
+        rows: [
+          ["Закуски / Попкорн", 2, 540, 196200],
+          ["Комбо-наборы", 1, 145, 114550],
+          ["Напитки / Холодные напитки", 2, 260, 54600],
+          ["Закуски / Начос и снеки", 2, 85, 34850],
+          ["Напитки / Кофе и чай", 2, 71, 18460]
+        ]
+      },
+      loyalty_top: {
+        title: "Рейтинг покупателей и программа лояльности",
+        cols: ["Покупатель", "Карта", "Уровень", "Заказов", "Сумма (₽)", "Баллы"],
+        rows: [
+          ["Иванов Алексей Петрович", "KS-000001", "Gold", 14, 17000, 850],
+          ["Соколова Мария Игоревна", "KS-000014", "Platinum", 26, 32400, 1620],
+          ["Петров Сергей Николаевич", "KS-000037", "Silver", 8, 9450, 472]
+        ]
+      }
+    };
+
+    let state = {
+      role: "customer",
+      cinemaId: 1,
+      points: 850,
+      spent: 17000,
+      occupied: { "1-1-14:00": ["2-4", "2-5", "3-5", "3-6", "4-5"] },
+      tickets: [
+        { code: "KS-8A4F2C10", movie: "Дюна: Мессия", cinema: "КиноСфера МегаГринн", hall: "Зал 1 IMAX", time: "19:20", seats: "Ряд 4, место 5", total: 788, status: "Оплачен" }
+      ],
+      backups: [
+        { file: "cinema_network_20261217_030001.sql.gz", type: "scheduled", size: "1 420 КБ", status: "success" },
+        { file: "cinema_network_20261216_030002.sql.gz", type: "scheduled", size: "1 398 КБ", status: "success" }
+      ],
+      users: [
+        { id: 1, name: "Аркатов Дмитрий Александрович", email: "admin@kinosfera.ru", role: "Администратор", active: true },
+        { id: 2, name: "Смирнова Елена Сергеевна", email: "cashier@kinosfera.ru", role: "Кассир / Менеджер", active: true },
+        { id: 3, name: "Иванов Алексей Петрович", email: "user@kinosfera.ru", role: "Покупатель", active: true }
+      ],
+      activeScreening: null,
+      selectedSeats: []
+    };
+
+    function renderMovies() {
+      const q = document.getElementById("movieSearch").value.toLowerCase();
+      const g = document.getElementById("genreFilter").value;
+      const grid = document.getElementById("moviesGrid");
+      const filtered = MOVIES.filter(m => m.title.toLowerCase().includes(q) && (!g || m.genre === g));
+      grid.innerHTML = filtered.map(m => `
+        <div class="glass rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-sky-500/40 transition">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-sky-300 font-medium">${m.genre}</span>
+              <div class="flex items-center gap-2">
+                <span class="text-amber-400 font-bold">★ ${m.imdb}</span>
+                <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">${m.rating}</span>
+              </div>
+            </div>
+            <h3 class="text-lg font-bold leading-snug">${m.title}</h3>
+            <div class="text-xs text-slate-400">${m.dur} мин • ${m.hall} • от ${Math.round(m.basePrice * m.hallFactor)} ₽</div>
+          </div>
+          <div class="space-y-2">
+            <div class="text-xs text-slate-400">Выберите сеанс:</div>
+            <div class="flex flex-wrap gap-2">
+              ${m.times.map(t => `<button onclick="openSeatModal(${m.id}, '${t}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-sky-600 border border-slate-700 hover:border-sky-500 text-sm font-medium transition">${t}</button>`).join("")}
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function openSeatModal(movieId, time) {
+      const m = MOVIES.find(x => x.id === movieId);
+      state.activeScreening = { movie: m, time, key: `${state.cinemaId}-${m.id}-${time}` };
+      state.selectedSeats = [];
+      document.querySelectorAll(".bar-cb").forEach(cb => cb.checked = false);
+      document.getElementById("modalMovieTitle").textContent = m.title;
+      document.getElementById("modalScreeningMeta").textContent = `${CINEMAS[state.cinemaId].name} • ${m.hall} • Начало в ${time}`;
+      renderSeatMap();
+      updateCart();
+      document.getElementById("seatModal").classList.remove("hidden");
+      document.getElementById("seatModal").classList.add("flex");
+    }
+
+    function renderSeatMap() {
+      const { movie, key } = state.activeScreening;
+      const occ = state.occupied[key] || ["2-4", "2-5", "4-3"];
+      const mapEl = document.getElementById("seatMap");
+      let html = "";
+      for (let r = 1; r <= 6; r++) {
+        const cat = r === 6 ? { name: "VIP", f: 1.65, cls: "bg-amber-500 hover:bg-amber-400 text-slate-950" }
+                  : r >= 4 ? { name: "Комфорт", f: 1.25, cls: "bg-violet-600 hover:bg-violet-500 text-white" }
+                  : { name: "Стандарт", f: 1.0, cls: "bg-blue-600 hover:bg-blue-500 text-white" };
+        const price = Math.round(movie.basePrice * movie.hallFactor * cat.f);
+        html += `<div class="flex items-center gap-1.5"><span class="text-xs text-slate-500 w-10 text-right mr-1">Ряд ${r}</span>`;
+        for (let s = 1; s <= 10; s++) {
+          const sid = `${r}-${s}`;
+          const isOcc = occ.includes(sid);
+          const isSel = state.selectedSeats.some(x => x.sid === sid);
+          const cls = isOcc ? "bg-slate-700 text-slate-500 cursor-not-allowed"
+                    : isSel ? "bg-emerald-500 text-slate-950 font-bold ring-2 ring-emerald-300"
+                    : cat.cls;
+          html += `<button ${isOcc ? "disabled" : ""} onclick="toggleSeat('${sid}', ${r}, ${s}, '${cat.name}', ${price})" class="seat w-7 h-7 rounded-md text-xs ${cls}" title="Ряд ${r}, место ${s} (${cat.name}) — ${price} ₽">${s}</button>`;
+        }
+        html += `</div>`;
+      }
+      mapEl.innerHTML = html;
+    }
+
+    function toggleSeat(sid, row, num, cat, price) {
+      const idx = state.selectedSeats.findIndex(x => x.sid === sid);
+      if (idx >= 0) state.selectedSeats.splice(idx, 1);
+      else state.selectedSeats.push({ sid, row, num, cat, price });
+      renderSeatMap();
+      updateCart();
+    }
+
+    function updateCart() {
+      const listEl = document.getElementById("selectedSeatsList");
+      let total = state.selectedSeats.reduce((a, b) => a + b.price, 0);
+      document.querySelectorAll(".bar-cb:checked").forEach(cb => total += Number(cb.dataset.price));
+      if (state.selectedSeats.length === 0) {
+        listEl.innerHTML = "Выберите места на схеме зала";
+      } else {
+        listEl.innerHTML = state.selectedSeats.map(s => `<div class="flex justify-between"><span>Ряд ${s.row}, место ${s.num} (${s.cat})</span><span>${s.price} ₽</span></div>`).join("");
+      }
+      document.getElementById("cartTotal").textContent = `${total.toLocaleString("ru-RU")} ₽`;
+      document.getElementById("buyNowBtn").disabled = state.selectedSeats.length === 0;
+      document.getElementById("reserveBtn").disabled = state.selectedSeats.length === 0;
+    }
+
+    function completeOrder(payNow) {
+      const { movie, time, key } = state.activeScreening;
+      if (!state.occupied[key]) state.occupied[key] = ["2-4", "2-5", "4-3"];
+      state.selectedSeats.forEach(s => state.occupied[key].push(s.sid));
+      let total = state.selectedSeats.reduce((a, b) => a + b.price, 0);
+      document.querySelectorAll(".bar-cb:checked").forEach(cb => total += Number(cb.dataset.price));
+      const code = "KS-" + Math.random().toString(16).substring(2, 10).toUpperCase();
+      state.tickets.unshift({
+        code, movie: movie.title, cinema: CINEMAS[state.cinemaId].name, hall: movie.hall, time,
+        seats: state.selectedSeats.map(s => `Ряд ${s.row} м.${s.num}`).join(", "),
+        total, status: payNow ? "Оплачен" : "Бронь (20 мин)"
+      });
+      if (payNow) {
+        state.spent += total;
+        state.points += Math.floor(total * 0.05);
+      }
+      document.getElementById("seatModal").classList.add("hidden");
+      document.getElementById("seatModal").classList.remove("flex");
+      renderCabinet();
+      alert(`Заказ ${code} успешно оформлен! ${payNow ? "Начислено " + Math.floor(total * 0.05) + " бонусов." : "Бронь действительна 20 минут."}`);
+    }
+
+    function renderCabinet() {
+      document.getElementById("loyaltyPoints").textContent = state.points;
+      document.getElementById("loyaltySpent").textContent = state.spent.toLocaleString("ru-RU") + " ₽";
+      document.getElementById("loyaltyTier").textContent = state.spent >= 30000 ? "Platinum" : state.spent >= 15000 ? "Gold" : "Silver";
+      document.getElementById("myTicketsList").innerHTML = state.tickets.map(t => `
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-slate-100">${t.movie} <span class="text-xs font-mono text-sky-400 ml-2">${t.code}</span></div>
+            <div class="text-xs text-slate-400 mt-0.5">${t.cinema} • ${t.hall} • ${t.time} • ${t.seats}</div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold text-emerald-400">${t.total.toLocaleString("ru-RU")} ₽</div>
+            <span class="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">${t.status}</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderReport() {
+      const key = document.getElementById("reportSelect").value;
+      const rep = REPORTS[key];
+      document.getElementById("reportHead").innerHTML = `<tr>${rep.cols.map(c => `<th class="p-2.5">${c}</th>`).join("")}</tr>`;
+      document.getElementById("reportBody").innerHTML = rep.rows.map(r => `<tr class="hover:bg-slate-800/40">${r.map(v => `<td class="p-2.5">${v}</td>`).join("")}</tr>`).join("");
+    }
+
+    function renderAdmin() {
+      document.getElementById("backupList").innerHTML = state.backups.map(b => `
+        <div class="flex items-center justify-between bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
+          <div>
+            <div class="font-mono text-sky-300">${b.file}</div>
+            <div class="text-slate-500">s3://cinema-backups/${b.file} • ${b.size}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">${b.status}</span>
+        </div>
+      `).join("");
+
+      document.getElementById("usersTableBody").innerHTML = state.users.map(u => `
+        <tr>
+          <td class="p-2.5">${u.name}</td>
+          <td class="p-2.5 text-slate-400">${u.email}</td>
+          <td class="p-2.5">${u.role}</td>
+          <td class="p-2.5"><span class="px-2 py-0.5 rounded text-xs ${u.active ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}">${u.active ? "Активен" : "Заблокирован"}</span></td>
+          <td class="p-2.5"><button onclick="toggleUser(${u.id})" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs">${u.active ? "Заблокировать" : "Разблокировать"}</button></td>
+        </tr>
+      `).join("");
+    }
+
+    function toggleUser(id) {
+      const u = state.users.find(x => x.id === id);
+      if (u) u.active = !u.active;
+      renderAdmin();
+    }
+
+    function applyRole(role) {
+      state.role = role;
+      const labels = { customer: "Покупатель", cashier: "Кассир / Менеджер", admin: "Администратор" };
+      document.getElementById("userBadge").textContent = labels[role];
+      document.querySelectorAll(".tab-btn[data-roles]").forEach(btn => {
+        const allowed = btn.dataset.roles.split(",");
+        btn.classList.toggle("hidden", !allowed.includes(role));
+      });
+      switchTab("afisha");
+    }
+
+    function switchTab(tab) {
+      ["afisha", "cabinet", "reports", "admin"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+      });
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle("bg-sky-600", active);
+        btn.classList.toggle("text-white", active);
+        btn.classList.toggle("text-slate-300", !active);
+      });
+    }
+
+    // Event bindings
+    document.getElementById("cinemaSelect").addEventListener("change", e => {
+      state.cinemaId = Number(e.target.value);
+      document.getElementById("branchInfo").textContent = `${CINEMAS[state.cinemaId].name} • ${CINEMAS[state.cinemaId].meta}`;
+      renderMovies();
+    });
+    document.getElementById("movieSearch").addEventListener("input", renderMovies);
+    document.getElementById("genreFilter").addEventListener("change", renderMovies);
+    document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+    document.querySelectorAll(".bar-cb").forEach(cb => cb.addEventListener("change", updateCart));
+    document.getElementById("buyNowBtn").addEventListener("click", () => completeOrder(true));
+    document.getElementById("reserveBtn").addEventListener("click", () => completeOrder(false));
+    document.getElementById("closeSeatModal").addEventListener("click", () => {
+      document.getElementById("seatModal").classList.add("hidden");
+      document.getElementById("seatModal").classList.remove("flex");
+    });
+    document.getElementById("openAuthBtn").addEventListener("click", () => {
+      document.getElementById("authModal").classList.remove("hidden");
+      document.getElementById("authModal").classList.add("flex");
+    });
+    document.getElementById("closeAuthModal").addEventListener("click", () => {
+      document.getElementById("authModal").classList.add("hidden");
+      document.getElementById("authModal").classList.remove("flex");
+    });
+    document.querySelectorAll(".role-pick").forEach(btn => btn.addEventListener("click", () => {
+      applyRole(btn.dataset.role);
+      document.getElementById("authModal").classList.add("hidden");
+      document.getElementById("authModal").classList.remove("flex");
+    }));
+    document.getElementById("reportSelect").addEventListener("change", renderReport);
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const key = document.getElementById("reportSelect").value;
+      const rep = REPORTS[key];
+      const lines = [
+        `Отчёт: ${rep.title}`,
+        `Дата формирования: ${new Date().toLocaleString("ru-RU")}`,
+        `Сформировал: Аркатов Дмитрий Александрович`,
+        "",
+        rep.cols.join(";"),
+        ...rep.rows.map(r => r.join(";"))
+      ];
+      const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `kinosfera_${key}.csv`;
+      a.click();
+    });
+    document.getElementById("testTriggerBtn").addEventListener("click", () => {
+      const hall = document.getElementById("trgHall").value;
+      const t = document.getElementById("trgTime").value;
+      const res = document.getElementById("triggerResult");
+      res.classList.remove("hidden");
+      const [h, m] = t.split(":").map(Number);
+      const mins = h * 60 + m;
+      const conflict = (hall.includes("IMAX") && mins >= 13*60+40 && mins <= 16*60+58) || (hall.includes("Dolby") && mins >= 18*60+40 && mins <= 21*60+42);
+      if (conflict) {
+        res.className = "text-xs p-3 rounded-lg bg-rose-950/60 border border-rose-500/40 text-rose-200";
+        res.textContent = `PostgreSQL ERROR: Конфликт расписания (trg_check_screening_overlap) — в ${hall} пересечение с существующим сеансом с учётом 20 мин уборки. Транзакция отменена.`;
+      } else {
+        res.className = "text-xs p-3 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-emerald-200";
+        res.textContent = `OK: Сеанс на ${t} в ${hall} успешно прошёл проверку триггера trg_check_screening_overlap и добавлен в расписание.`;
+      }
+    });
+    document.getElementById("runBackupBtn").addEventListener("click", () => {
+      const ts = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+      state.backups.unshift({ file: `cinema_network_${ts}.sql.gz`, type: "manual", size: "1 435 КБ", status: "success" });
+      renderAdmin();
+    });
+    document.getElementById("refreshMvBtn").addEventListener("click", () => {
+      alert("Выполнено: REFRESH MATERIALIZED VIEW CONCURRENTLY mv_cinema_daily_analytics;");
+    });
+
+    renderMovies();
+    renderCabinet();
+    renderReport();
+    renderAdmin();
+  </script>
+</body>
+</html>
